@@ -80,12 +80,13 @@ namespace Koromogae
         async Task<string?> TryAddPluginAsync(string path, bool enabled = true, string? stateBase64 = null)
         {
             int rate = SelectedRate;
+            var hosting = SelectedHosting;
             StatusText.Text = Loc.F("Status.LoadingPlugin", System.IO.Path.GetFileName(path));
             try
             {
                 var effect = await Task.Run(() =>
                 {
-                    var fx = PluginLoader.Load(path, rate);
+                    var fx = PluginLoader.Load(path, rate, hosting);
                     if (stateBase64 != null)
                     {
                         try { fx.SetState(Convert.FromBase64String(stateBase64)); }

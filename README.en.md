@@ -36,7 +36,7 @@ I wanted a simple program that takes the optical digital output of an MU2000 int
 - **Real-time processing**: recording device → chain of VST plugins (processed from top to bottom) → playback device.
 - **Five sound APIs**: WASAPI exclusive / WASAPI shared / Kernel streaming (WDM-KS) / DirectSound / MME.
 - **VST2 and VST3** (audio effects). **32-bit and 64-bit plugins can be mixed.**
-- **One process per plugin**: if a plugin crashes, the app and the other plugins keep running (the crashed plugin is marked "* Plugin host stopped" and the sound passes through).
+- **One process per plugin** (default): if a plugin crashes, the app and the other plugins keep running (the crashed plugin is marked "* Plugin host stopped" and the sound passes through). To use fewer processes, the "Options" menu can also run 64-bit plugins inside the app and all 32-bit plugins in one process.
 - **Dither** (TPDF / HP-TPDF / noise shaping): reduces the distortion introduced when rounding to 24-bit / 16-bit integers.
 - **Recording**: saves the processed sound (and optionally the unprocessed sound) as WAV (Float32 / Int24 / Int16) or FLAC (lossless).
 - **Diagnostics**: shows the number of dropouts, the actual latency, device XRUNs and so on, to help find the cause of problems.
@@ -130,8 +130,15 @@ After "Start", the sound API, devices, sample rate, buffer, internal buffer, sam
 If some plugins **could not be restored at start**, you are told once, in a single dialog. Entries whose file no longer exists are removed from the settings,
 and so are entries that exist but failed to load 3 times in a row (the others are kept so that they are tried again next time).
 
-**Process isolation**: each plugin runs in its own process (the plugin host). A 32-bit host or a 64-bit host is used depending on the plugin's bitness.
+**Process isolation**: by default, each plugin runs in its own process (the plugin host). A 32-bit host or a 64-bit host is used depending on the plugin's bitness.
 If a plugin crashes, the app keeps running and only that plugin is bypassed (it is not restarted automatically).
+
+**Changing where plugins run** ("Options" in the menu bar; both are **off by default**): use these when you have many plugins and the number of processes or the memory (about 20–70 MB each) matters. Isolation becomes weaker, so use them only with stable plugins.
+
+- **"Run 64-bit plugins inside the app process"**: runs 64-bit plugins inside the app instead of in separate processes. **If a plugin crashes, the whole app closes**, and if it hangs while processing, **all audio stops** (there is no recovery, and plugin state that was not saved is lost). If it hangs while loading, loading never finishes.
+- **"Run all 32-bit plugins in one process"**: runs all 32-bit plugins together in one shared host. **If one crashes, every 32-bit plugin becomes "* Plugin host stopped"** (the host is started again the next time a plugin is loaded). If one stops responding or sends an invalid response, only that plugin is stopped. They share the memory available to a 32-bit process (up to 4 GB).
+
+The settings are saved as soon as you choose them and apply to **plugins loaded from then on**. If plugins are already loaded, a dialog offers a restart ("Yes" saves the plugins and their state, restarts, and loads them again in the new place).
 
 ### Dither
 
@@ -259,6 +266,8 @@ The items on the screen and the saved settings (`settings.json`). The default is
 | Recording: FLAC compression level | 0–8 | 5 |
 | Recording: Also record unprocessed audio | On / Off | Off |
 | Minimize to the system tray ("Options" in the menu bar) | On / Off | Off |
+| Run 64-bit plugins inside the app process ("Options" in the menu bar) | On / Off | Off |
+| Run all 32-bit plugins in one process ("Options" in the menu bar) | On / Off | Off |
 | Language (menu bar) | Auto / 日本語 / English | Auto |
 | VST plugins | Up to 64. Path, enabled / disabled, state | (none) |
 
@@ -296,6 +305,8 @@ By default they are saved in **`%APPDATA%\Koromogae`**.
 | A 32-bit plugin cannot be loaded | The x86 .NET 10 runtime is missing | Install the x86 runtime ("Help > About" shows whether it is present). |
 | The plugin editor does not open | The plugin's own reason (unsupported, failed to initialize) | Look at `app.log` (the reason is recorded). If there is no editor, the parameter window opens. |
 | "* Plugin host stopped" appears in the list | The plugin crashed | That plugin is bypassed. Remove it and add it again. |
+| All 32-bit plugins show "* Plugin host stopped" at once | "Run all 32-bit plugins in one process" is on and one of them crashed | Find and remove the plugin that crashed, or turn this setting off. |
+| The app closes suddenly | "Run 64-bit plugins inside the app process" is on and a plugin crashed | Turn this setting off (the default). When it is off, a plugin crash does not close the app. |
 | At start, "Some values in the settings file were corrected on load" appears | The settings file had out-of-range or broken values | What was corrected is in `app.log`. |
 | Settings went back to the defaults | The settings file was broken | The original file is kept as `settings.json.bak` (only the latest one). |
 | I want to report a bug | | Attach "Copy" from "Help > About" and `app.log` ("Help > Open log and settings folder"). |
@@ -349,8 +360,9 @@ Five xUnit projects:
 
 ### Structure
 
-Three projects. **Every plugin, 32-bit or 64-bit, is loaded into its own separate process (the plugin host).**
+Three projects. **By default, every plugin, 32-bit or 64-bit, is loaded into its own separate process (the plugin host).**
 No plugin DLL is loaded into the app's process (so that a crash does not spread to the app or other plugins).
+With the "Options" settings, 64-bit plugins can instead be loaded directly into the app's process (`LocalEffect`), and 32-bit plugins into one shared host (`VstPluginHost.exe --shared`).
 
 ```
 Koromogae (WPF, x64)  ─ UI, audio engine, settings, log, recording

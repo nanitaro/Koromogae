@@ -21,6 +21,10 @@ namespace Koromogae
         int _flacLevel = AppSettings.DefaultFlacLevel;     // 「圧縮オプション...」で選んだ FLAC の圧縮レベル
         UiLanguage _language = AppSettings.DefaultLanguage; // 「Language」メニューで選んだ言語 (再起動で反映)
         bool _minimizeToTray = AppSettings.DefaultMinimizeToTray;   // 「オプション」メニューで選んだ、最小化でトレイへ格納するか
+        bool _runX64InProcess = AppSettings.DefaultRunX64PluginsInProcess;  // 「オプション」: 64bit のプラグインを本体内で動かすか
+        bool _shareX86Host = AppSettings.DefaultShareX86PluginHost;         // 「オプション」: 32bit のプラグインを 1 つのプロセスにまとめるか
+        /// <summary>プラグインを読み込むときの、実行場所の選択 (以後に読み込むプラグインから反映)。</summary>
+        PluginHosting SelectedHosting => new(_runX64InProcess, _shareX86Host);
         /// <summary>画面の保存先を、保存する値にしたもの (空・既定と同じなら null)。</summary>
         string? SelectedRecordFolder => SettingsForm.NormalizeRecordFolder(RecordFolderBox.Text, AppSettings.DefaultRecordFolder);
 
@@ -108,6 +112,10 @@ namespace Koromogae
             UpdateLanguageChecks();
             _minimizeToTray = form.MinimizeToTray;
             MinimizeToTrayMenuItem.IsChecked = _minimizeToTray;
+            _runX64InProcess = form.RunX64PluginsInProcess;
+            RunX64InProcessMenuItem.IsChecked = _runX64InProcess;
+            _shareX86Host = form.ShareX86PluginHost;
+            ShareX86HostMenuItem.IsChecked = _shareX86Host;
         }
 
         /// <summary>いま画面で選ばれている設定項目の値 (デバイスは名前)。</summary>
@@ -117,7 +125,8 @@ namespace Koromogae
             (OutputCombo.SelectedItem as AudioDevice)?.Name,
             SelectedRate, SelectedLatency, SelectedCushionExtra,
             SelectedInputFormat, SelectedOutputFormat, SelectedDither,
-            SelectedRecordFolder, SelectedRecordDepth, SelectedRecordDry, SelectedRecordFormat, _flacLevel, _language, _minimizeToTray);
+            SelectedRecordFolder, SelectedRecordDepth, SelectedRecordDry, SelectedRecordFormat, _flacLevel, _language, _minimizeToTray,
+            _runX64InProcess, _shareX86Host);
 
         /// <summary>画面の設定と、チェーンのプラグイン (状態つき) から、保存する設定を作る。</summary>
         AppSettings CaptureSettings()

@@ -437,6 +437,9 @@ public sealed class AppHarness : IDisposable
     /// <summary>ウィンドウが画面に表示されているか (最小化してトレイへ格納すると、非表示になる)。</summary>
     public bool IsWindowShown => IsWindowVisible(WindowHandle);
 
+    /// <summary>本体のプロセス ID (プラグインの DLL が本体に読み込まれたかを調べる)。</summary>
+    public int ProcessId => _process.Id;
+
     /// <summary>プロセスがまだ動いているか。</summary>
     public bool IsProcessRunning
     {

@@ -6,11 +6,14 @@ namespace VstCore;
 
 /// <summary>
 /// 別プロセス(プラグインホスト)にロードされたプラグインを <see cref="IVstEffect"/> として扱うクライアント。
-/// プラグインは 1 つにつき 1 プロセスで動くので、プラグインがクラッシュしても、このアプリや他のプラグインには影響しない。
+/// 既定 (専用) では、プラグインは 1 つにつき 1 プロセスで動くので、プラグインがクラッシュしても、このアプリや他のプラグインには影響しない。
+/// 共有 (<see cref="SharedHostProcess"/>) では、同じホストのプロセスを複数のプラグインで使う。1 つの応答なし・不正な応答では、
+/// そのプラグインの接続だけを切り (プロセスは kill しない)、プロセスが落ちたときは、そのプロセスの全プラグインが停止になる。
 /// </summary>
 public sealed unsafe class RemotePlugin : IVstEffect
 {
     readonly System.Diagnostics.Process _process;
+    readonly SharedHostProcess? _shared;     // 共有ホストのとき。null は専用 (このクラスがプロセスを所有する)
     readonly MemoryMappedFile _mmf;
     readonly MemoryMappedViewAccessor _view;
     readonly EventWaitHandle _req;
@@ -58,7 +61,10 @@ public sealed unsafe class RemotePlugin : IVstEffect
     /// </summary>
     public bool IsFaulted => _faulted || (!_disposed && _exitHandle.WaitOne(0));
 
-    RemotePlugin(string hostExe, string pluginPath, PluginBitness bitness, int sampleRate)
+    /// <summary>共有ホストのプロセスで動いているなら true。</summary>
+    public bool IsSharedHost => _shared != null;
+
+    RemotePlugin(string hostExe, string pluginPath, PluginBitness bitness, int sampleRate, bool shared)
     {
         Path = pluginPath;
         Bitness = bitness;
@@ -76,30 +82,42 @@ public sealed unsafe class RemotePlugin : IVstEffect
         _req = new EventWaitHandle(false, EventResetMode.AutoReset, HostProtocol.RequestName(id));
         _ack = new EventWaitHandle(false, EventResetMode.AutoReset, HostProtocol.AckName(id));
 
-        _pipe = new NamedPipeClientStream(".", HostProtocol.PipeName(id), PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+        // 共有のときは非同期のハンドルにする。応答しないプラグインの接続を切るとき (Fault)、パイプを閉じると、
+        // 別のスレッドで待っている読み取りが取り消されて戻る (同期のハンドルでは、閉じても読み取りが戻らない)
+        _pipe = new NamedPipeClientStream(".", HostProtocol.PipeName(id), PipeDirection.InOut,
+            shared ? PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous : PipeOptions.CurrentUserOnly);
         _reader = new BinaryReader(_pipe);
         _writer = new BinaryWriter(_pipe);
 
-        var startInfo = new System.Diagnostics.ProcessStartInfo(hostExe, id)
+        if (shared)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = System.IO.Path.GetDirectoryName(hostExe)!,
-        };
-        // 32bit ホストは framework-dependent で、x86 版の .NET ランタイムを探す。`dotnet run` / `dotnet test` などが子プロセスへ渡す
-        // x64 用の DOTNET_ROOT を引き継ぐと、x64 の hostfxr.dll を読もうとして起動できないので、外して登録済みの場所 (レジストリ) から探させる
-        if (bitness == PluginBitness.X86)
-        {
-            startInfo.Environment.Remove("DOTNET_ROOT");
-            startInfo.Environment.Remove("DOTNET_ROOT_X64");
+            _shared = SharedHostProcess.Acquire(hostExe, bitness);
+            _process = _shared.Process;
         }
-        _process = System.Diagnostics.Process.Start(startInfo) ?? throw new InvalidOperationException(CoreLoc.T("Core.HostStartFailed"));
+        else
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo(hostExe, id)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(hostExe)!,
+            };
+            // 32bit ホストは framework-dependent で、x86 版の .NET ランタイムを探す。`dotnet run` / `dotnet test` などが子プロセスへ渡す
+            // x64 用の DOTNET_ROOT を引き継ぐと、x64 の hostfxr.dll を読もうとして起動できないので、外して登録済みの場所 (レジストリ) から探させる
+            if (bitness == PluginBitness.X86)
+            {
+                startInfo.Environment.Remove("DOTNET_ROOT");
+                startInfo.Environment.Remove("DOTNET_ROOT_X64");
+            }
+            _process = System.Diagnostics.Process.Start(startInfo) ?? throw new InvalidOperationException(CoreLoc.T("Core.HostStartFailed"));
+        }
         ProcessId = _process.Id;
         _exitHandle = new ProcessExitHandle(_process);
         _waitHandles = new WaitHandle[] { _ack, _exitHandle };
 
         try
         {
+            _shared?.OpenSession(id);
             ConnectToHost();
             lock (_controlLock)
             {
@@ -133,37 +151,43 @@ public sealed unsafe class RemotePlugin : IVstEffect
     /// ホストのパイプへ接続する。ホストが起動直後に終了した、または 10 秒つながらなかったときは、原因の見当を付けやすい文面にする
     /// (32bit ホストは framework-dependent なので、x86 版の .NET ランタイムが無いと起動できない)。
     /// </summary>
-    void ConnectToHost()
+    void ConnectToHost() => ConnectWithHint(_pipe, _process, Bitness);
+
+    /// <summary><see cref="ConnectToHost"/> の本体。共有ホストの受付用パイプ (<see cref="SharedHostProcess"/>) でも使う。</summary>
+    internal static void ConnectWithHint(NamedPipeClientStream pipe, System.Diagnostics.Process process, PluginBitness bitness)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
             try
             {
-                _pipe.Connect(200);
+                pipe.Connect(200);
                 return;
             }
             catch (TimeoutException)
             {
-                bool exited = _process.HasExited;
+                bool exited = process.HasExited;
                 if (!exited && timer.ElapsedMilliseconds < 10000) continue;
 
-                string hint = Bitness == PluginBitness.X86
+                string hint = bitness == PluginBitness.X86
                     ? CoreLoc.T("Core.X86Hint")
                     : "";
                 throw new InvalidOperationException(exited
-                    ? CoreLoc.F("Core.HostExited", _process.ExitCode, hint)
+                    ? CoreLoc.F("Core.HostExited", process.ExitCode, hint)
                     : CoreLoc.F("Core.HostTimeout", hint));
             }
         }
     }
 
-    /// <summary>ホストプロセス (<paramref name="hostExe"/>) を起動して、その中に <paramref name="pluginPath"/> をロードする。</summary>
-    public static RemotePlugin Start(string hostExe, string pluginPath, PluginBitness bitness, int sampleRate)
+    /// <summary>
+    /// ホストプロセス (<paramref name="hostExe"/>) を起動して、その中に <paramref name="pluginPath"/> をロードする。
+    /// <paramref name="shared"/> が true なら、プラグインごとに起動せず、<paramref name="hostExe"/> の共有ホストのプロセスを使う (無ければ起動する)。
+    /// </summary>
+    public static RemotePlugin Start(string hostExe, string pluginPath, PluginBitness bitness, int sampleRate, bool shared = false)
     {
         if (!File.Exists(hostExe))
             throw new FileNotFoundException(CoreLoc.F("Core.HostNotFound", hostExe));
-        return new RemotePlugin(hostExe, pluginPath, bitness, sampleRate);
+        return new RemotePlugin(hostExe, pluginPath, bitness, sampleRate, shared);
     }
 
     public void Prepare(int sampleRate, int maxBlock)
@@ -339,10 +363,20 @@ public sealed unsafe class RemotePlugin : IVstEffect
             _reader.ReadBoolean();
         });
     }
-    /// <summary>以後このプラグインを使わない。プラグインホストが生きていれば終了させる (不正な応答で壊れたストリームは再利用できない)。</summary>
+    /// <summary>
+    /// 以後このプラグインを使わない。専用ならプラグインホストを終了させる (不正な応答で壊れたストリームは再利用できない)。
+    /// 共有なら、ほかのプラグインを巻き込まないよう、プロセスは残して、このプラグインのパイプだけを閉じる
+    /// (待っている読み取りは取り消されて戻る。ホスト側のセッションは切断で終わる)。
+    /// </summary>
     void Fault()
     {
         _faulted = true;
+        if (_shared != null)
+        {
+            try { _pipe.Dispose(); }
+            catch { }
+            return;
+        }
         try { _process.Kill(true); }
         catch { }
     }
@@ -364,7 +398,9 @@ public sealed unsafe class RemotePlugin : IVstEffect
             {
                 if (Interlocked.Exchange(ref _done, 1) != 0) return;     // すでに終わっている
                 owner._timedOut = true;
-                HostLog.Warn($"プラグインホストが {milliseconds} ms 応答しないため、強制終了します: {owner.Name} ({owner.Path})");
+                HostLog.Warn(owner._shared != null
+                    ? $"共有ホストのプラグインが {milliseconds} ms 応答しないため、接続を切ります: {owner.Name} ({owner.Path})"   // i18n:log
+                    : $"プラグインホストが {milliseconds} ms 応答しないため、強制終了します: {owner.Name} ({owner.Path})");      // i18n:log
                 owner.Fault();
             }, null, milliseconds, Timeout.Infinite);
         }
@@ -383,9 +419,9 @@ public sealed unsafe class RemotePlugin : IVstEffect
         {
             using var deadline = StartDeadline(CallTimeoutMs);
             try { action(); }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
             {
-                Fault(); // 切断・プラグインホストの終了
+                Fault(); // 切断・プラグインホストの終了 (共有では、期限切れでパイプを閉じたときの取り消しも)
             }
             catch (Exception ex) when (ex is HostProtocolException or FormatException or OutOfMemoryException or OverflowException or ArgumentException)
             {
@@ -432,16 +468,23 @@ public sealed unsafe class RemotePlugin : IVstEffect
         {
         }
 
-        try
+        if (_shared == null)
         {
-            if (kill || !_process.WaitForExit(3000))
+            try
             {
-                _process.Kill(true);
-                _process.WaitForExit(1000);
+                if (kill || !_process.WaitForExit(3000))
+                {
+                    _process.Kill(true);
+                    _process.WaitForExit(1000);
+                }
+            }
+            catch
+            {
             }
         }
-        catch
+        else if (kill)
         {
+            Fault();    // 共有のプロセスは kill しない。このプラグインの接続だけを切る
         }
 
         _exitHandle?.Dispose(); // プロセスのハンドルは所有していないので、閉じるのは待機用のラッパーだけ
@@ -451,7 +494,8 @@ public sealed unsafe class RemotePlugin : IVstEffect
         _mmf.Dispose();
         _req.Dispose();
         _ack.Dispose();
-        _process.Dispose();
+        if (_shared != null) _shared.Release();   // 最後の 1 つなら、共有ホストを終了させる
+        else _process.Dispose();
     }
 }
 

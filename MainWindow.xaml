@@ -15,6 +15,10 @@
         <!-- 左から オプション / Language / ヘルプ の順 (すべて左寄せ。既定の WrapPanel のまま) -->
         <MenuItem x:Name="OptionsMenu" Header="{local:T Menu.Options}">
             <MenuItem x:Name="MinimizeToTrayMenuItem" Header="{local:T Menu.MinimizeToTray}" IsCheckable="True" Click="MinimizeToTrayMenuItem_Click"/>
+            <Separator/>
+            <!-- プラグインの実行場所 (既定はどちらも off = 1 プラグイン = 1 プロセス)。以後に読み込むプラグインから反映 (再起動を勧める) -->
+            <MenuItem x:Name="RunX64InProcessMenuItem" Header="{local:T Menu.RunX64InProcess}" ToolTip="{local:T Tip.RunX64InProcess}" IsCheckable="True" Click="PluginHostingMenuItem_Click"/>
+            <MenuItem x:Name="ShareX86HostMenuItem" Header="{local:T Menu.ShareX86Host}" ToolTip="{local:T Tip.ShareX86Host}" IsCheckable="True" Click="PluginHostingMenuItem_Click"/>
         </MenuItem>
         <!-- 言語の選択: どの言語の画面でも見つけられるよう、見出しは「Language」の語を含み (日本語 Language(_L) / 英語 _Language)、項目は翻訳せず固定の表記にする。選ぶと再起動で反映 -->
         <MenuItem x:Name="LanguageMenu" Header="{local:T Menu.Language}">

@@ -9,7 +9,9 @@ namespace PluginHost.Tests;
 /// プラグインが呼ぶのと同じに、vtable のスロットを関数ポインタで直接呼んで確かめる (実プラグインは使わない。手元の VST3 は、どれもメッセージを要求しなかった)。
 /// スロット番号と IID は、Steinberg の公式ヘッダ (ivstmessage.h / ivstattributes.h / ivsthostapplication.h) どおり。
 /// 解放の確認が <see cref="HostObject.LiveObjects"/> (静的な数) に頼るので、このクラスの中は直列に実行される。
+/// このテストプロセスで VST3 を読み込むテスト (<see cref="InProcessTests"/>) も数を変えるので、同じコレクションに入れて並列に動かさない。
 /// </summary>
+[Collection("HostObjects")]
 public unsafe class HostMessageTests
 {
     const int Ok = 0, False = 1;

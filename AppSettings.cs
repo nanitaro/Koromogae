@@ -49,6 +49,8 @@ public sealed class AppSettings
     public const RecordFormat DefaultRecordFormat = RecordFormat.Wav;
     public const UiLanguage DefaultLanguage = UiLanguage.Auto;
     public const bool DefaultMinimizeToTray = false;
+    public const bool DefaultRunX64PluginsInProcess = false;
+    public const bool DefaultShareX86PluginHost = false;
 
     /// <summary>Base64 文字列としての最大長 (<see cref="MaxStateBytes"/> をエンコードした長さ)。</summary>
     public static int MaxStateBase64Chars => (MaxStateBytes + 2) / 3 * 4;
@@ -74,6 +76,10 @@ public sealed class AppSettings
     public UiLanguage Language { get; set; } = DefaultLanguage;
     /// <summary>最小化したとき、タスクトレイへ格納するか (false は Windows 標準の最小化)。<c>--minimized</c> での起動だけは、この設定にかかわらずトレイへ。</summary>
     public bool MinimizeToTray { get; set; } = DefaultMinimizeToTray;
+    /// <summary>64bit のプラグインを、本体のプロセスで動かす (false は 1 プラグイン = 1 プロセス)。落ちるとアプリごと落ちる。以後に読み込むプラグインから反映。</summary>
+    public bool RunX64PluginsInProcess { get; set; } = DefaultRunX64PluginsInProcess;
+    /// <summary>32bit のプラグインを、まとめて 1 つのホストプロセスで動かす (false は 1 プラグイン = 1 プロセス)。1 つが落ちると 32bit が全部止まる。以後に読み込むプラグインから反映。</summary>
+    public bool ShareX86PluginHost { get; set; } = DefaultShareX86PluginHost;
     public List<PluginSetting> Plugins { get; set; } = new();
 
     /// <summary>

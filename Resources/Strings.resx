@@ -21,6 +21,21 @@
   <data name="Menu.MinimizeToTray" xml:space="preserve">
     <value>最小化時にタスクトレイに格納する</value>
   </data>
+  <data name="Menu.RunX64InProcess" xml:space="preserve">
+    <value>64bit プラグインを本体のプロセスで動かす</value>
+  </data>
+  <data name="Menu.ShareX86Host" xml:space="preserve">
+    <value>32bit プラグインを 1 つのプロセスにまとめる</value>
+  </data>
+  <data name="Tip.RunX64InProcess" xml:space="preserve">
+    <value>64bit のプラグインを、別のプロセスではなく、このアプリの中で動かします。&#10;プロセスの数とメモリが減りますが、プラグインが落ちるとアプリごと終了し、&#10;処理中に固まると音がすべて止まります。以後に読み込むプラグインから反映されます。</value>
+  </data>
+  <data name="Tip.ShareX86Host" xml:space="preserve">
+    <value>32bit のプラグインを、1 つずつ別のプロセスではなく、まとめて 1 つのプロセスで動かします。&#10;プロセスの数とメモリが減りますが、1 つが落ちると 32bit のプラグインがすべて止まり、&#10;32bit で使えるメモリ (最大 4GB) を全部で分け合います。以後に読み込むプラグインから反映されます。</value>
+  </data>
+  <data name="Options.PluginHosting.RestartPrompt" xml:space="preserve">
+    <value>プラグインの実行場所の設定を変更しました。読み込み済みのプラグインには、再起動すると反映されます。今すぐ再起動しますか?</value>
+  </data>
   <data name="Menu.Language" xml:space="preserve">
     <value>Language(_L)</value>
   </data>

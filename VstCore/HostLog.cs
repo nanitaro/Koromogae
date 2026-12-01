@@ -9,6 +9,12 @@ internal static class HostLog
 {
     static readonly object Gate = new();
 
+    /// <summary>
+    /// プラグインホストのプロセスなら true (<see cref="PluginHostServer"/> が設定する)。
+    /// false は本体 (本体内で動かすプラグイン <see cref="LocalEffect"/> と、本体側の通信コード) で、行の見出しを「本体」にする。
+    /// </summary>
+    public static bool InPluginHost { get; set; }
+
     public static void Error(string message, Exception? ex = null) => Write("ERROR", message, ex);
 
     public static void Warn(string message) => Write("WARN", message, null);
@@ -25,7 +31,7 @@ internal static class HostLog
                 : System.IO.Path.GetFullPath(dir);
             string text = ex == null ? message : $"{message}{Environment.NewLine}{ex}";
             if (text.Length > 8000) text = text[..8000] + "...(省略)";
-            string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [プラグインホスト {Environment.ProcessId}] {text}{Environment.NewLine}";
+            string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [{(InPluginHost ? "プラグインホスト" : "本体")} {Environment.ProcessId}] {text}{Environment.NewLine}";
             lock (Gate)
             {
                 System.IO.Directory.CreateDirectory(dir);

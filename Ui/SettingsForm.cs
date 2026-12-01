@@ -24,13 +24,15 @@ public sealed record SettingsForm(
     RecordFormat RecordFormat = AppSettings.DefaultRecordFormat,
     int FlacLevel = AppSettings.DefaultFlacLevel,
     UiLanguage Language = AppSettings.DefaultLanguage,
-    bool MinimizeToTray = AppSettings.DefaultMinimizeToTray)
+    bool MinimizeToTray = AppSettings.DefaultMinimizeToTray,
+    bool RunX64PluginsInProcess = AppSettings.DefaultRunX64PluginsInProcess,
+    bool ShareX86PluginHost = AppSettings.DefaultShareX86PluginHost)
 {
     /// <summary>設定ファイルから画面の値を作る (値は <c>AppSettings.Load</c> で検証・補正済み)。</summary>
     public static SettingsForm From(AppSettings s) => new(
         s.Api, s.InputDevice, s.OutputDevice, s.SampleRate, s.LatencyMs, s.CushionExtraMs,
         s.InputFormat, s.OutputFormat, s.DitherMode, s.RecordFolder, s.RecordDepth, s.RecordDry,
-        s.RecordFormat, s.FlacLevel, s.Language, s.MinimizeToTray);
+        s.RecordFormat, s.FlacLevel, s.Language, s.MinimizeToTray, s.RunX64PluginsInProcess, s.ShareX86PluginHost);
 
     /// <summary>エンジンを開始するときの設定 (デバイス以外)。入力と出力のサンプル形式を、取り違えずに写す。</summary>
     public EngineOptions ToEngineOptions() => new(Api, SampleRate, LatencyMs, CushionExtraMs, InputFormat, OutputFormat, DitherMode);
@@ -54,6 +56,8 @@ public sealed record SettingsForm(
         s.FlacLevel = FlacLevel;
         s.Language = Language;
         s.MinimizeToTray = MinimizeToTray;
+        s.RunX64PluginsInProcess = RunX64PluginsInProcess;
+        s.ShareX86PluginHost = ShareX86PluginHost;
     }
 
     /// <summary>

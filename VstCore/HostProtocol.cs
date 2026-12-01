@@ -1,7 +1,7 @@
 ﻿namespace VstCore;
 
 /// <summary>
-/// ホスト(64bit)とプラグインホスト(32bit)間のプロトコル定義。
+/// 本体とプラグインホスト (32bit / 64bit) の間のプロトコル定義。
 /// 制御コマンドは名前付きパイプ、オーディオブロックは共有メモリ + 名前付きイベントで受け渡す。
 /// </summary>
 internal static class HostProtocol
@@ -33,6 +33,19 @@ internal static class HostProtocol
     public const int CmdSetProgram = 11;
     public const int CmdGetLatency = 12;
     public const int CmdCloseEditor = 13;
+
+    // ---- 共有ホスト (32bit のプラグインを 1 つのプロセスにまとめるとき) の受付用パイプ ----
+    // 本体は、共有ホストを `--shared <受付 id>` で起動し、受付用パイプへ「セッションを開く (id)」を送る。
+    // ホストはセッションごとに、上の 1 プラグイン用のパイプ・共有メモリ・イベントを開いて、通常のコマンドを受け付ける。
+
+    public const string SharedArgument = "--shared";
+    public static string BrokerPipeName(string brokerId) => $"VstHost_{brokerId}_broker";
+
+    /// <summary>受付用パイプ: セッションを開く。引数はセッション id (文字列)。応答は bool (+ 失敗時はメッセージ)。</summary>
+    public const int CmdOpenSession = 100;
+
+    /// <summary>セッション id・受付 id の形式 (<c>Guid.ToString("N")</c> = 16 進 32 文字)。名前付きオブジェクトの名前に使うので、それ以外は拒否する。</summary>
+    public static bool IsValidId(string id) => id.Length == 32 && id.All(Uri.IsHexDigit);
 
     // ---- 受信データの上限 (プロセス境界を越えた値は信用せず、範囲外なら接続を打ち切る) ----
 

@@ -21,6 +21,21 @@
   <data name="Menu.MinimizeToTray" xml:space="preserve">
     <value>Minimize to the system tray</value>
   </data>
+  <data name="Menu.RunX64InProcess" xml:space="preserve">
+    <value>Run 64-bit plugins inside the app process</value>
+  </data>
+  <data name="Menu.ShareX86Host" xml:space="preserve">
+    <value>Run all 32-bit plugins in one process</value>
+  </data>
+  <data name="Tip.RunX64InProcess" xml:space="preserve">
+    <value>Runs 64-bit plugins inside this app instead of in separate processes.&#10;This uses fewer processes and less memory, but if a plugin crashes the whole app closes,&#10;and if it hangs while processing, all audio stops. Applies to plugins loaded from now on.</value>
+  </data>
+  <data name="Tip.ShareX86Host" xml:space="preserve">
+    <value>Runs all 32-bit plugins together in one process instead of one process each.&#10;This uses fewer processes and less memory, but if one crashes, all 32-bit plugins stop,&#10;and they share the memory available to a 32-bit process (up to 4 GB). Applies to plugins loaded from now on.</value>
+  </data>
+  <data name="Options.PluginHosting.RestartPrompt" xml:space="preserve">
+    <value>The plugin hosting settings have changed. Plugins that are already loaded switch over after a restart. Restart now?</value>
+  </data>
   <data name="Menu.Language" xml:space="preserve">
     <value>_Language</value>
   </data>
