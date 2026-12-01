@@ -5,7 +5,7 @@
     版を上げるときは、この Version の 1 行だけを直す (実行ファイルのプロパティ・バージョン情報の画面・起動ログに出る)。
   -->
   <PropertyGroup>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Product>Koromogae</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
