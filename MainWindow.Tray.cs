@@ -27,6 +27,7 @@ namespace Koromogae
         protected override void OnStateChanged(EventArgs e)
         {
             base.OnStateChanged(e);
+            UpdateTimerInterval();    // 最小化中はメーターを動かさない
             if (WindowState != WindowState.Minimized)
             {
                 _stateBeforeMinimize = WindowState;

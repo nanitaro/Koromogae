@@ -7,7 +7,7 @@ namespace App.Tests;
 
 /// <summary>
 /// 「オプション」メニューの、プラグインの実行場所の 2 項目 (「64bit プラグインを本体のプロセスで動かす」「32bit プラグインを 1 つのプロセスにまとめる」)。
-/// 既定は off・保存した設定でチェック・押した直後に保存・プラグインがあれば再起動を勧める・本体内の設定で実際に本体へ読み込まれる、を確かめる。
+/// 既定は 64bit を本体内 = on・32bit を共有 = off・保存した設定でチェック・押した直後に保存・プラグインがあれば再起動を勧める・本体内の設定で実際に本体へ読み込まれる、を確かめる。
 /// </summary>
 [Collection("App")]
 public class PluginHostingMenuTests
@@ -76,10 +76,10 @@ public class PluginHostingMenuTests
     }
 
     [SkippableTheory]
-    [InlineData(null, false, false)]
-    [InlineData("""{"RunX64PluginsInProcess":true}""", true, false)]
-    [InlineData("""{"ShareX86PluginHost":true}""", false, true)]
-    public void The_items_are_checked_by_the_saved_setting_and_are_off_by_default(string? settings, bool x64, bool x86)
+    [InlineData(null, true, false)]
+    [InlineData("""{"RunX64PluginsInProcess":false}""", false, false)]
+    [InlineData("""{"ShareX86PluginHost":true}""", true, true)]
+    public void The_items_are_checked_by_the_saved_setting_and_the_defaults_are_x64_on_x86_off(string? settings, bool x64, bool x86)
     {
         using var app = AppHarness.StartOrSkip(settings);
 
@@ -92,31 +92,31 @@ public class PluginHostingMenuTests
     {
         using var app = AppHarness.StartOrSkip();
 
-        Click(app, X64Item);
-        Assert.True(AppHarness.WaitFor(() => File.Exists(app.SettingsPath) && app.SavedSettings().GetProperty("RunX64PluginsInProcess").GetBoolean()),
+        Click(app, X64Item);   // 既定はオンなので、押すとオフになる
+        Assert.True(AppHarness.WaitFor(() => File.Exists(app.SettingsPath) && !app.SavedSettings().GetProperty("RunX64PluginsInProcess").GetBoolean()),
             "選んだ直後に、設定ファイルへ保存されません");
         Assert.Null(app.TryFindMessageBox(seconds: 1.5));   // プラグインが無ければ、再起動を勧めない
 
         Click(app, X86Item);
         Assert.True(AppHarness.WaitFor(() => app.SavedSettings().GetProperty("ShareX86PluginHost").GetBoolean()));
-        Assert.True(IsChecked(app, X64Item) && IsChecked(app, X86Item));
+        Assert.True(!IsChecked(app, X64Item) && IsChecked(app, X86Item));
     }
 
     [SkippableFact]
     public void With_plugins_loaded_changing_an_item_offers_a_restart()
     {
         Skip.IfNot(File.Exists(Plugin64), "手元に Airwindows の BitShiftGain (64bit) がありません");
-        using var app = AppHarness.StartOrSkip(PluginSettings(x64InProcess: false));
+        using var app = AppHarness.StartOrSkip(PluginSettings(x64InProcess: true));
         Assert.True(AppHarness.WaitFor(() => app.PluginListItemCount() == 1, 20000), "プラグインが復元されません");
 
-        Click(app, X64Item);
+        Click(app, X64Item);   // オフにする
 
         var box = app.TryFindMessageBox();
         Assert.NotNull(box);
         Assert.Contains("再起動", AppHarness.MessageBoxText(box!));
         AppHarness.ClickMessageBoxButton(box!, "いいえ", "No");
         Assert.True(app.IsProcessRunning);
-        Assert.True(app.SavedSettings().GetProperty("RunX64PluginsInProcess").GetBoolean());
+        Assert.False(app.SavedSettings().GetProperty("RunX64PluginsInProcess").GetBoolean());
     }
 
     [SkippableTheory]

@@ -15,6 +15,8 @@ public sealed class LevelMeter
     public static readonly TimeSpan ClipHold = TimeSpan.FromMilliseconds(300);
     /// <summary>1 回の更新ごとにレベルが残る割合 (ピークが無いとき)。</summary>
     public const double Decay = 0.85;
+    /// <summary>これより小さいレベルは 0 にする (メーターの幅で 1 ピクセルに満たない)。減衰がいつまでも 0 にならず、毎回描き直すのを避ける。</summary>
+    public const double Floor = 0.001;
 
     readonly double _threshold;
     readonly bool _inclusive;
@@ -39,7 +41,15 @@ public sealed class LevelMeter
     public void Update(float peak, DateTime now)
     {
         _level = Math.Max(peak, _level * Decay);
+        if (_level < Floor) _level = 0;
         if (_inclusive ? peak >= _threshold : peak > _threshold) _clipUntil = now + ClipHold;
+    }
+
+    /// <summary>レベルとクリップの表示を消す (再生を止めたとき)。</summary>
+    public void Reset()
+    {
+        _level = 0;
+        _clipUntil = default;
     }
 
     /// <summary>クリップ中 (検出後 <see cref="ClipHold"/> の間) か。メーターを赤くする。</summary>

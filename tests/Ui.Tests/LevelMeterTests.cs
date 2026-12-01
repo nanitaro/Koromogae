@@ -129,6 +129,43 @@ public class LevelMeterTests
     }
 
     [Fact]
+    public void The_decay_reaches_exactly_zero_instead_of_shrinking_forever()
+    {
+        // 0 にならないと、値が変わり続けて、メーターを毎回描き直す
+        var meter = LevelMeter.ForInput();
+        meter.Update(1.0f, T0);
+
+        int ticks = 0;
+        while (meter.Level > 0 && ticks < 1000)
+            meter.Update(0f, T0.AddMilliseconds(80 * ++ticks));
+
+        Assert.Equal(0.0, meter.Level);
+        Assert.InRange(ticks, 40, 50);    // 0.85^n < 0.001 → n = 43 (約 3.4 秒)
+    }
+
+    [Fact]
+    public void A_quiet_but_visible_level_is_not_cut_to_zero()
+    {
+        var meter = LevelMeter.ForInput();
+
+        meter.Update(0.002f, T0);
+
+        Assert.Equal(0.002, meter.Level, 6);
+    }
+
+    [Fact]
+    public void Reset_clears_the_level_and_the_clip()
+    {
+        var meter = LevelMeter.ForInput();
+        meter.Update(1.0f, T0);
+
+        meter.Reset();
+
+        Assert.Equal(0.0, meter.Level);
+        Assert.False(meter.IsClipping(T0));
+    }
+
+    [Fact]
     public void Silence_reads_as_zero()
     {
         var meter = LevelMeter.ForInput();

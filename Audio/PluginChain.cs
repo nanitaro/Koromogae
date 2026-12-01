@@ -28,6 +28,17 @@ public sealed class PluginSlot : INotifyPropertyChanged
 
     public void RefreshDisplay() => Raise(nameof(Display));
 
+    bool _shownFaulted;
+
+    /// <summary>ホストの停止の有無が、前回の表示から変わったときだけ表示を更新する (画面のタイマーが毎回呼ぶ。変わらなければ描き直さない)。</summary>
+    public void RefreshDisplayIfFaultChanged()
+    {
+        bool faulted = Effect.IsFaulted;
+        if (faulted == _shownFaulted) return;
+        _shownFaulted = faulted;
+        RefreshDisplay();
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

@@ -1,11 +1,13 @@
-﻿using System.Windows.Media;
+﻿using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using Koromogae.Audio;
 using Koromogae.Ui;
 
 namespace Koromogae
 {
     /// <summary>
-    /// 入出力メーター、遅延の表示、音飛びなどの診断の表示 (約 80ms ごとのタイマー)。
+    /// 入出力メーター、遅延の表示、音飛びなどの診断の表示 (タイマー。再生中で画面が見えていれば 80ms、それ以外は 500ms。<see cref="RefreshPolicy"/>)。
     /// 赤くする条件や保持時間は <see cref="LevelMeter"/> / <see cref="DiagnosticsAlert"/> が決める (ここは部品に反映するだけ)。
     /// </summary>
     public partial class MainWindow
@@ -22,28 +24,58 @@ namespace Koromogae
         readonly LevelMeter _inputMeter = LevelMeter.ForInput();
         readonly LevelMeter _outputMeter = LevelMeter.ForOutput();
         readonly DiagnosticsAlert _alert = new();
-        int _latencyTick;
+        DateTime _lastStatusUpdate;
+
+        /// <summary>画面が見えている (非表示 (トレイ) でも最小化でもない) か。</summary>
+        bool IsOnScreen => IsVisible && WindowState != WindowState.Minimized;
+
+        /// <summary>タイマーの周期を、再生中か・画面が見えているかで決め直す (<see cref="RefreshPolicy"/>)。</summary>
+        void UpdateTimerInterval()
+        {
+            var interval = RefreshPolicy.Interval(_engine.IsRunning, IsOnScreen);
+            if (_timer.Interval != interval) _timer.Interval = interval;
+        }
 
         void Timer_Tick(object? sender, EventArgs e)
         {
             var now = DateTime.UtcNow;
-            _inputMeter.Update(_engine.TakeInputPeak(), now);
-            _outputMeter.Update(_engine.TakeOutputPeak(), now);
-            InputMeter.Value = _inputMeter.Level;
-            OutputMeter.Value = _outputMeter.Level;
-            InputMeter.Foreground = _inputMeter.IsClipping(now) ? ClipBrush : NormalBrush;
-            OutputMeter.Foreground = _outputMeter.IsClipping(now) ? ClipBrush : NormalBrush;
+            if (RefreshPolicy.ShowsMeters(_engine.IsRunning, IsOnScreen)) UpdateMeters(now);
 
             foreach (var slot in _engine.Chain.Slots)
-                if (slot.Effect.IsFaulted) slot.RefreshDisplay();
+                slot.RefreshDisplayIfFaultChanged();
 
-            if (++_latencyTick % 6 == 0)    // 約 0.5 秒ごと (内部バッファは平均値なので、頻繁に更新しても意味がない)
+            if (RefreshPolicy.StatusDue(_lastStatusUpdate, now))
             {
+                _lastStatusUpdate = now;
                 UpdateLatencyText();
                 UpdateRecordingStatus();
             }
 
             DiagnosticsText.Foreground = _alert.IsAlert(now) ? ClipBrush : Brushes.Black;
+        }
+
+        void UpdateMeters(DateTime now)
+        {
+            _inputMeter.Update(_engine.TakeInputPeak(), now);
+            _outputMeter.Update(_engine.TakeOutputPeak(), now);
+            ShowMeter(InputMeter, _inputMeter, now);
+            ShowMeter(OutputMeter, _outputMeter, now);
+        }
+
+        /// <summary>メーターを 0 に戻す (再生を止めたとき。止めたあとはタイマーがメーターを更新しない)。</summary>
+        void ResetMeters()
+        {
+            _inputMeter.Reset();
+            _outputMeter.Reset();
+            ShowMeter(InputMeter, _inputMeter, DateTime.UtcNow);
+            ShowMeter(OutputMeter, _outputMeter, DateTime.UtcNow);
+        }
+
+        /// <summary>値は目に見えて変わったときだけ設定する (1 ピクセルに満たない変化で描き直さない)。ブラシは同じ物の再設定を WPF が無視する。</summary>
+        static void ShowMeter(ProgressBar bar, LevelMeter meter, DateTime now)
+        {
+            if (Math.Abs(bar.Value - meter.Level) >= LevelMeter.Floor) bar.Value = meter.Level;
+            bar.Foreground = meter.IsClipping(now) ? ClipBrush : NormalBrush;
         }
 
         void UpdateLatencyText()

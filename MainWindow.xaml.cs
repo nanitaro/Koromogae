@@ -18,7 +18,7 @@ namespace Koromogae
         readonly AppSettings _settings = AppSettings.Current;
         // まだロードされていない(または今回ロードに失敗した)プラグインの設定。終了時にそのまま保存し直して、状態を失わないようにする
         readonly List<PluginSetting> _unloaded = new();
-        readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(80) };
+        readonly DispatcherTimer _timer = new() { Interval = Ui.RefreshPolicy.Slow };   // 周期は UpdateTimerInterval が状態で切り替える
 
         bool _initialized;
 
@@ -31,6 +31,7 @@ namespace Koromogae
             Height = Math.Min(Height, work.Height);
             PluginList.ItemsSource = _engine.Chain.Slots;
             _timer.Tick += Timer_Tick;
+            IsVisibleChanged += (_, _) => UpdateTimerInterval();    // トレイへの格納 (Hide) と復元 (Show)
         }
 
         async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -160,6 +161,8 @@ namespace Koromogae
             if (!running) RecordStatusText.Text = _engine.RecordingStatus == null ? Loc.T("Rec.Status.Stopped") : RecordStatusText.Text;
             else UpdateRecordReadyText();
             UpdateDitherEnabled(running);
+            if (!running) ResetMeters();
+            UpdateTimerInterval();
         }
     }
 }
